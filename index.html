@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#170d25">
+  <title>Un jardín para Rocío</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div class="vignette"></div>
+  <section id="intro" class="screen">
+    <p class="eyebrow">UN PEQUEÑO UNIVERSO PARA TI</p>
+    <h1>Para Rocío</h1>
+    <p class="sub">Hay flores que duran una estación.<br>Y otras que florecen para siempre.</p>
+    <button id="enter">Entrar en tu jardín <span>✿</span></button>
+    <p class="hint">Activa el sonido para escuchar la melodía</p>
+  </section>
+  <section id="ending" class="screen hidden">
+    <p class="eyebrow">EN CADA RINCÓN, UN RECUERDO</p>
+    <h2>Eres mi flor<br><em>favorita.</em></h2>
+    <p class="end-name">Para Rocío, con cariño ♥</p>
+    <button id="replay" class="secondary">Volver a pasear</button>
+  </section>
+  <div id="top-note" aria-live="polite">Un jardín que nunca deja de florecer</div>
+  <button id="sound" class="sound" aria-label="Activar o desactivar música">♫ <span>Sonido</span></button>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
