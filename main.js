@@ -1,200 +1,290 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js';
+(() => {
+  'use strict';
 
-const wrap=document.querySelector('#canvas-wrap');
-const scene=new THREE.Scene();
-const dawn=new THREE.Color(0x9d627e), nightSky=new THREE.Color(0x10172d);
-scene.background=dawn; scene.fog=new THREE.FogExp2(dawn,.0125);
-const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.1,240);
-camera.position.set(0,2.55,11.5);
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));
-renderer.setSize(innerWidth,innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.12;
-wrap.appendChild(renderer.domElement);
-let composer;
-try{
- composer=new EffectComposer(renderer);
- composer.addPass(new RenderPass(scene,camera));
- composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.62,.65,.78));
-}catch(e){composer=null;}
+  const experience = document.getElementById('experience');
+  const garden = document.getElementById('garden');
+  const canvas = document.getElementById('particles');
+  const ctx = canvas.getContext('2d', { alpha: true });
+  const intro = document.getElementById('intro');
+  const ending = document.getElementById('ending');
+  const enterButton = document.getElementById('enter');
+  const replayButton = document.getElementById('replay');
+  const soundButton = document.getElementById('sound');
+  const note = document.getElementById('topNote');
+  const nightVeil = document.getElementById('nightVeil');
+  const progressBar = document.querySelector('#progress span');
 
-scene.add(new THREE.HemisphereLight(0xffe6ef,0x26372b,1.85));
-const sun=new THREE.DirectionalLight(0xffc7a8,3.1);sun.position.set(-8,13,7);scene.add(sun);
-const rim=new THREE.DirectionalLight(0xff8fc0,1.25);rim.position.set(8,5,-12);scene.add(rim);
-const fill=new THREE.PointLight(0xff9bc5,24,70);fill.position.set(0,8,-25);scene.add(fill);
-
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),new THREE.MeshStandardMaterial({color:0x233d30,roughness:1}));
-ground.rotation.x=-Math.PI/2;ground.position.y=-.12;scene.add(ground);
-
-// Sky dome with a warm horizon gradient.
-const skyGeo=new THREE.SphereGeometry(180,32,20);
-const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color(0x49385f)},horizon:{value:new THREE.Color(0xf1a58f)},bottom:{value:new THREE.Color(0x7d526e)}},vertexShader:`varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform vec3 top;uniform vec3 horizon;uniform vec3 bottom;varying vec3 vPos;void main(){float h=normalize(vPos).y;vec3 c=mix(bottom,horizon,smoothstep(-.25,.18,h));c=mix(c,top,smoothstep(.12,.85,h));gl_FragColor=vec4(c,1.);}`});
-const sky=new THREE.Mesh(skyGeo,skyMat);scene.add(sky);
-
-// A softly glowing sun and moon.
-const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(2.0,32,24),new THREE.MeshBasicMaterial({color:0xffd5bd}));
-sunDisc.position.set(-8,8,-72);scene.add(sunDisc);
-const sunHalo=new THREE.Mesh(new THREE.SphereGeometry(3.2,32,24),new THREE.MeshBasicMaterial({color:0xffb5c5,transparent:true,opacity:.11,depthWrite:false}));
-sunHalo.position.copy(sunDisc.position);scene.add(sunHalo);
-const moon=new THREE.Mesh(new THREE.SphereGeometry(1.45,32,24),new THREE.MeshBasicMaterial({color:0xfff0e5}));
-moon.position.set(9,11,-68);scene.add(moon);moon.visible=false;
-
-// A hand-built curved petal mesh, reused through InstancedMesh for mobile performance.
-function makePetal(){
- const verts=[],norms=[],uv=[],idx=[];
- const along=12, across=8;
- for(let i=0;i<=along;i++){
-  const t=i/along;
-  for(let j=0;j<=across;j++){
-   const v=j/across*2-1;
-   const width=Math.pow(Math.sin(Math.PI*t),.78)*(.17+.05*t);
-   const x=t*.78;
-   const y=v*width;
-   const z=.10*Math.sin(Math.PI*t)+.075*(1-v*v)*Math.sin(Math.PI*t);
-   verts.push(x,y,z);uv.push(t,j/across);
+  if (!ctx) {
+    console.error('Este navegador no permite dibujar los efectos del jardín.');
+    return;
   }
- }
- for(let i=0;i<along;i++)for(let j=0;j<across;j++){
-  const a=i*(across+1)+j,b=a+across+1;
-  idx.push(a,b,a+1,b,b+1,a+1);
- }
- const g=new THREE.BufferGeometry();
- g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
- g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
- g.setIndex(idx);g.computeVertexNormals();return g;
-}
-function petalTexture(){
- const c=document.createElement('canvas');c.width=128;c.height=256;
- const x=c.getContext('2d');
- const grad=x.createLinearGradient(0,0,0,256);
- grad.addColorStop(0,'rgba(255,255,255,.98)');grad.addColorStop(.55,'rgba(255,255,255,.84)');grad.addColorStop(1,'rgba(255,255,255,.62)');
- x.fillStyle=grad;x.fillRect(0,0,128,256);
- x.strokeStyle='rgba(255,255,255,.22)';x.lineWidth=1;
- for(let i=0;i<9;i++){x.beginPath();x.moveTo(64,256);x.quadraticCurveTo(64+(i-4)*9,120,64+(i-4)*13,5);x.stroke()}
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
-}
-const tex=petalTexture();
-const palette=[0xff668e,0xff9db5,0xd990c9,0xffc5a6,0xb58add,0xffe0e6,0xe85f83,0xf6a6d2];
-const petalGeo=makePetal();
-const petalMats=palette.map(c=>new THREE.MeshStandardMaterial({color:c,map:tex,roughness:.48,metalness:0,side:THREE.DoubleSide}));
-const stemMat=new THREE.MeshStandardMaterial({color:0x315e3d,roughness:.95});
-const leafMat=new THREE.MeshStandardMaterial({color:0x477b4c,roughness:.9,side:THREE.DoubleSide});
-const centerMat=new THREE.MeshStandardMaterial({color:0xffd06a,roughness:.75});
-const stemGeo=new THREE.CylinderGeometry(.018,.035,.92,6);
-const leafGeo=new THREE.SphereGeometry(1,8,6);
-const centerGeo=new THREE.SphereGeometry(.105,10,8);
-const dummy=new THREE.Object3D();
-const FLOWERS=innerWidth<700?650:1050;
-const PETALS=7;
-const petalMeshes=petalMats.map(m=>{const mesh=new THREE.InstancedMesh(petalGeo,m,FLOWERS*PETALS);mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);scene.add(mesh);return mesh});
-const stems=new THREE.InstancedMesh(stemGeo,stemMat,FLOWERS);
-const centers=new THREE.InstancedMesh(centerGeo,centerMat,FLOWERS);
-const leaves=new THREE.InstancedMesh(leafGeo,leafMat,FLOWERS*2);
-scene.add(stems,centers,leaves);
-const flowerData=[];
-let seed=49381;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
-const petalCounts=Array(petalMeshes.length).fill(0);
-for(let i=0;i<FLOWERS;i++){
- const x=(rand()-.5)*66;
- const z=rand()*-112+10;
- const scale=.42+Math.pow(rand(),1.7)*1.12;
- const height=.65+rand()*.45;
- const colorIndex=Math.floor(rand()*petalMeshes.length);
- const bloomY=.78*scale;
- dummy.position.set(x,.45*scale,z);dummy.scale.set(scale,scale,scale);dummy.rotation.set(0,0,(rand()-.5)*.12);dummy.updateMatrix();stems.setMatrixAt(i,dummy.matrix);
- dummy.position.set(x,bloomY,z);dummy.scale.setScalar(scale);dummy.updateMatrix();centers.setMatrixAt(i,dummy.matrix);
- for(let l=0;l<2;l++){
-  const a=rand()*Math.PI*2;
-  dummy.position.set(x+Math.cos(a)*.12*scale,.34*scale,z+Math.sin(a)*.12*scale);
-  dummy.rotation.set(Math.cos(a)*-.5,a,Math.sin(a)*.5);
-  dummy.scale.set(.32*scale,.10*scale,.08*scale);dummy.updateMatrix();leaves.setMatrixAt(i*2+l,dummy.matrix);
- }
- for(let p=0;p<PETALS;p++){
-  const a=p*Math.PI*2/PETALS+(rand()-.5)*.12;
-  const mesh=petalMeshes[colorIndex],slot=petalCounts[colorIndex]++;
-  dummy.position.set(x+Math.cos(a)*.025*scale,bloomY,z+Math.sin(a)*.025*scale);
-  dummy.rotation.set(-.12+rand()*.12,-a,Math.PI/2-.16+rand()*.25);
-  dummy.scale.set(scale*(.84+rand()*.24),scale*(.78+rand()*.2),scale);
-  dummy.updateMatrix();mesh.setMatrixAt(slot,dummy.matrix);
- }
- flowerData.push({x,z,scale,phase:rand()*Math.PI*2});
-}
-petalMeshes.forEach((m,i)=>{m.count=petalCounts[i];m.instanceMatrix.needsUpdate=true});
-stems.instanceMatrix.needsUpdate=true;centers.instanceMatrix.needsUpdate=true;leaves.instanceMatrix.needsUpdate=true;
 
-// Small distant blossoms add density at the horizon.
-const distantGeo=new THREE.BufferGeometry(),distantPos=[],distantCol=[];
-for(let i=0;i<9000;i++){
- const z=-10-rand()*115,x=(rand()-.5)*90,y=.12+rand()*.35;
- distantPos.push(x,y,z);
- const c=new THREE.Color(palette[Math.floor(rand()*palette.length)]);distantCol.push(c.r,c.g,c.b);
-}
-distantGeo.setAttribute('position',new THREE.Float32BufferAttribute(distantPos,3));
-distantGeo.setAttribute('color',new THREE.Float32BufferAttribute(distantCol,3));
-const distant=new THREE.Points(distantGeo,new THREE.PointsMaterial({size:.13,vertexColors:true,transparent:true,opacity:.9,sizeAttenuation:true}));
-scene.add(distant);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isSmall = window.matchMedia('(max-width: 650px)').matches;
+  const duration = reducedMotion ? 10000 : 31000;
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let started = false;
+  let finished = false;
+  let startTime = 0;
+  let rafId = 0;
+  let lastTime = 0;
+  let audioContext = null;
+  let musicGain = null;
+  let musicTimer = null;
+  let musicPlaying = false;
+  let noteIndex = 0;
 
-// Stars and fireflies.
-const starGeo=new THREE.BufferGeometry(),starPos=[];
-for(let i=0;i<850;i++)starPos.push((rand()-.5)*150,rand()*48+2,-rand()*135-5);
-starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
-const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffeaf4,size:.13,transparent:true,opacity:0}));
-scene.add(stars);
-const fireflies=[];
-const fireGeo=new THREE.SphereGeometry(.045,6,6),fireMat=new THREE.MeshBasicMaterial({color:0xffd78b});
-for(let i=0;i<95;i++){const f=new THREE.Mesh(fireGeo,fireMat);f.position.set((rand()-.5)*38,rand()*4+.3,-rand()*78);scene.add(f);fireflies.push({mesh:f,phase:rand()*6,speed:.4+rand()*.8,baseY:f.position.y})}
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+  const easeInOut = (v) => v * v * (3 - 2 * v);
 
-let started=false,ending=false,startTime=0,progress=0;
-const clock=new THREE.Clock();
-function begin(){started=true;ending=false;startTime=performance.now();progress=0;camera.position.set(0,2.55,11.5);document.querySelector('#intro').classList.add('hidden');document.querySelector('#ending').classList.add('hidden');document.querySelector('#top-note').style.opacity=1;startMusic();}
-document.querySelector('#enter').addEventListener('click',begin);
-document.querySelector('#replay').addEventListener('click',begin);
-function animate(){
- requestAnimationFrame(animate);
- const t=clock.getElapsedTime();
- fireflies.forEach(o=>{o.mesh.position.y=o.baseY+Math.sin(t*o.speed+o.phase)*.22;o.mesh.position.x+=Math.cos(t*.25+o.phase)*.0015;});
- if(started&&!ending){
-  progress=Math.min((performance.now()-startTime)/34000,1);
-  const ease=progress*progress*(3-2*progress);
-  camera.position.z=11.5-ease*42;
-  camera.position.x=Math.sin(ease*Math.PI*1.35)*1.25;
-  camera.position.y=2.55+Math.sin(ease*Math.PI)*.52;
-  camera.lookAt(camera.position.x*.22,1.05,camera.position.z-18);
-  const night=THREE.MathUtils.smoothstep(progress,.43,.93);
-  const skyColor=dawn.clone().lerp(nightSky,night);
-  scene.background.copy(skyColor);
-  scene.fog.color.copy(dawn.clone().lerp(nightSky,night));
-  skyMat.uniforms.top.value.set(0x49385f).lerp(new THREE.Color(0x11182e),night);
-  skyMat.uniforms.horizon.value.set(0xf1a58f).lerp(new THREE.Color(0x413b62),night);
-  skyMat.uniforms.bottom.value.set(0x7d526e).lerp(new THREE.Color(0x17192f),night);
-  sun.intensity=3.1*(1-night*.86);rim.intensity=1.25+night*.25;fill.intensity=24+night*32;
-  sunDisc.visible=progress<.7;sunHalo.visible=sunDisc.visible;moon.visible=progress>.65;
-  stars.material.opacity=night*.95;
-  if(progress>.985){ending=true;document.querySelector('#top-note').style.opacity=0;document.querySelector('#ending').classList.remove('hidden');}
- }
- if(composer)composer.render();else renderer.render(scene,camera);
-}
-animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));if(composer){composer.setSize(innerWidth,innerHeight)} });
+  const stars = [];
+  const fireflies = [];
+  const petals = [];
+  const sparkles = [];
 
-// Original ambient melody generated in-browser, no commercial recording required.
-let audioCtx=null,master=null,musicOn=false,loopTimer=null;
-function startMusic(){
- if(musicOn)return;
- try{
-  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();
-  master=audioCtx.createGain();master.gain.value=.105;master.connect(audioCtx.destination);musicOn=true;
-  document.querySelector('#sound').innerHTML='♫ <span>Sonido: sí</span>';
-  const notes=[261.63,329.63,392,329.63,293.66,349.23,440,392,261.63,329.63,392,523.25];
-  let n=0;
-  const play=()=>{if(!musicOn)return;const now=audioCtx.currentTime;const osc=audioCtx.createOscillator(),gain=audioCtx.createGain(),low=audioCtx.createBiquadFilter();osc.type='sine';osc.frequency.value=notes[n%notes.length];low.type='lowpass';low.frequency.value=1400;gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.15,now+.16);gain.gain.exponentialRampToValueAtTime(.0001,now+1.9);osc.connect(low);low.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+2);n++;loopTimer=setTimeout(play,900);};play();
- }catch(e){console.warn('Audio no disponible',e)}
-}
-function stopMusic(){musicOn=false;if(loopTimer)clearTimeout(loopTimer);if(master)master.gain.setTargetAtTime(.0001,audioCtx.currentTime,.08);document.querySelector('#sound').innerHTML='♫ <span>Sonido: no</span>'}
-document.querySelector('#sound').addEventListener('click',()=>{if(musicOn)stopMusic();else startMusic()});
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, isSmall ? 1.35 : 1.75);
+    width = Math.max(1, window.innerWidth);
+    height = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    seedParticles();
+  }
 
+  function seedParticles() {
+    stars.length = fireflies.length = petals.length = sparkles.length = 0;
+    const starCount = isSmall ? 110 : 210;
+    const fireflyCount = isSmall ? 26 : 48;
+    const petalCount = isSmall ? 13 : 25;
+    const sparkleCount = isSmall ? 30 : 55;
+
+    for (let i = 0; i < starCount; i++) {
+      stars.push({ x: Math.random() * width, y: Math.random() * height * .78, r: rand(.35, 1.55), phase: rand(0, Math.PI * 2), speed: rand(.6, 2.2) });
+    }
+    for (let i = 0; i < fireflyCount; i++) {
+      fireflies.push({ x: rand(0, width), y: rand(height * .2, height * .94), r: rand(1.2, 3.3), phase: rand(0, Math.PI * 2), speed: rand(.35, 1.2), drift: rand(5, 28), hue: Math.random() < .72 ? 42 : 320 });
+    }
+    for (let i = 0; i < petalCount; i++) {
+      petals.push({ x: rand(-30, width + 30), y: rand(-height, height), size: rand(7, 17), speed: rand(13, 38), sway: rand(8, 34), phase: rand(0, 7), rotation: rand(0, Math.PI * 2), spin: rand(-.8, .8), opacity: rand(.52, .9) });
+    }
+    for (let i = 0; i < sparkleCount; i++) {
+      sparkles.push({ x: rand(0, width), y: rand(height * .18, height * .82), phase: rand(0, Math.PI * 2), size: rand(.7, 2.0) });
+    }
+  }
+
+  function drawGlow(x, y, radius, color, alpha) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, color.replace('ALPHA', String(alpha)));
+    g.addColorStop(1, color.replace('ALPHA', '0'));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawPetal(p, time, dt) {
+    p.y += p.speed * dt;
+    p.x += Math.sin(time * .00045 + p.phase) * p.sway * dt;
+    p.rotation += p.spin * dt;
+    if (p.y > height + 40) {
+      p.y = -30;
+      p.x = rand(0, width);
+    }
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation);
+    ctx.globalAlpha = p.opacity;
+    const grad = ctx.createLinearGradient(-p.size, 0, p.size, 0);
+    grad.addColorStop(0, '#9d275c');
+    grad.addColorStop(.48, '#ffd0df');
+    grad.addColorStop(1, '#e95c91');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, -p.size * .9);
+    ctx.bezierCurveTo(p.size * 1.08, -p.size * .35, p.size * .78, p.size * .65, 0, p.size);
+    ctx.bezierCurveTo(-p.size * .8, p.size * .55, -p.size, -p.size * .3, 0, -p.size * .9);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHeart(x, y, size, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = 'rgba(255,225,238,.9)';
+    ctx.lineWidth = 1.4 / size;
+    ctx.shadowColor = '#ffc7df';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(0, .35);
+    ctx.bezierCurveTo(-.95, -.25, -.45, -.85, 0, -.38);
+    ctx.bezierCurveTo(.45, -.85, .95, -.25, 0, .35);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderParticles(time, dt, night) {
+    ctx.clearRect(0, 0, width, height);
+    const starAlpha = .05 + night * .92;
+    for (const s of stars) {
+      const twinkle = .35 + .65 * (Math.sin(time * .001 * s.speed + s.phase) * .5 + .5);
+      ctx.globalAlpha = starAlpha * twinkle;
+      ctx.fillStyle = '#fff6e8';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const f of fireflies) {
+      const pulse = .38 + .62 * (Math.sin(time * .001 * f.speed + f.phase) * .5 + .5);
+      const driftX = Math.sin(time * .00028 + f.phase) * f.drift;
+      const driftY = Math.cos(time * .00034 + f.phase) * f.drift * .55;
+      const color = f.hue === 42 ? 'rgba(255,218,143,ALPHA)' : 'rgba(255,159,220,ALPHA)';
+      drawGlow(f.x + driftX, f.y + driftY, f.r * 5.2, color, pulse * (.12 + night * .36));
+      ctx.globalAlpha = pulse * (.4 + night * .55);
+      ctx.fillStyle = f.hue === 42 ? '#ffe4ad' : '#ffc4e5';
+      ctx.beginPath();
+      ctx.arc(f.x + driftX, f.y + driftY, f.r * .56, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const petalVisibility = started ? .25 + night * .65 : .16;
+    for (const p of petals) {
+      ctx.globalAlpha = petalVisibility;
+      drawPetal(p, time, dt);
+    }
+    ctx.globalAlpha = 1;
+
+    if (night > .55) {
+      const heartAlpha = clamp((night - .55) / .4) * .72;
+      drawHeart(width * .18, height * .26, Math.min(width, height) * .033, heartAlpha);
+      drawHeart(width * .83, height * .3, Math.min(width, height) * .027, heartAlpha * .9);
+    }
+
+    for (const s of sparkles) {
+      const pulse = Math.max(0, Math.sin(time * .0017 + s.phase));
+      ctx.globalAlpha = pulse * night * .8;
+      ctx.fillStyle = '#fff6d8';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * (0.65 + pulse), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function startScene() {
+    started = true;
+    finished = false;
+    experience.classList.remove('completed');
+    startTime = performance.now();
+    experience.classList.add('playing');
+    intro.classList.add('hidden');
+    ending.classList.add('hidden');
+    note.style.opacity = '1';
+    startMusic();
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(animate);
+  }
+
+  function animate(now) {
+    if (!started || finished) return;
+    const elapsed = now - startTime;
+    const progress = clamp(elapsed / duration);
+    const eased = easeInOut(progress);
+    const night = clamp((progress - .38) / .62);
+    const dt = lastTime ? Math.min((now - lastTime) / 1000, .04) : .016;
+    lastTime = now;
+
+    // Camera-like move: starts close to the blossoms, then pulls back to reveal the whole meadow and sky.
+    const zoom = 2.2 - eased * 1.18;
+    garden.style.transform = `scale(${zoom.toFixed(3)}) translate3d(${(Math.sin(progress * Math.PI) * -0.5).toFixed(2)}%,0,0)`;
+    garden.style.filter = `saturate(${(1.05 + night * .25).toFixed(2)}) contrast(${(1.03 + night * .08).toFixed(2)}) brightness(${(1 - night * .14).toFixed(2)})`;
+    nightVeil.style.opacity = String((night * .42).toFixed(3));
+    progressBar.style.width = `${(progress * 100).toFixed(2)}%`;
+    renderParticles(now, dt, night);
+
+    if (progress >= 1) {
+      finished = true;
+      note.style.opacity = '0';
+      ending.classList.remove('hidden');
+      experience.classList.add('completed');
+      experience.classList.remove('playing');
+      progressBar.style.width = '100%';
+      return;
+    }
+    rafId = requestAnimationFrame(animate);
+  }
+
+  // Original gentle ambient melody built with Web Audio; no commercial recording is embedded.
+  const melody = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 440.00, 392.00, 261.63, 329.63, 392.00, 523.25];
+  function playNote() {
+    if (!musicPlaying || !audioContext || !musicGain) return;
+    const now = audioContext.currentTime;
+    const frequency = melody[noteIndex % melody.length];
+    noteIndex++;
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const filter = audioContext.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(frequency, now);
+    filter.type = 'lowpass';
+    filter.frequency.value = 1250;
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.exponentialRampToValueAtTime(.11, now + .18);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + 2.1);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(musicGain);
+    osc.start(now);
+    osc.stop(now + 2.15);
+    musicTimer = window.setTimeout(playNote, 850);
+  }
+
+  async function startMusic() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      audioContext = audioContext || new AudioContext();
+      await audioContext.resume();
+      musicGain = audioContext.createGain();
+      musicGain.gain.value = .2;
+      musicGain.connect(audioContext.destination);
+      musicPlaying = true;
+      soundButton.setAttribute('aria-pressed', 'true');
+      soundButton.innerHTML = '♫ <span>Sonido: sí</span>';
+      playNote();
+    } catch (error) {
+      console.warn('El sonido no está disponible en este navegador.', error);
+    }
+  }
+
+  function stopMusic() {
+    musicPlaying = false;
+    if (musicTimer) window.clearTimeout(musicTimer);
+    if (musicGain && audioContext) musicGain.gain.setTargetAtTime(.0001, audioContext.currentTime, .08);
+    soundButton.setAttribute('aria-pressed', 'false');
+    soundButton.innerHTML = '♫ <span>Sonido: no</span>';
+  }
+
+  enterButton.addEventListener('click', startScene);
+  replayButton.addEventListener('click', startScene);
+  soundButton.addEventListener('click', () => musicPlaying ? stopMusic() : startMusic());
+  window.addEventListener('resize', resize, { passive: true });
+
+  garden.addEventListener('error', () => {
+    document.body.classList.add('image-error');
+    intro.querySelector('.hint').textContent = 'No se ha podido cargar la escena. Comprueba que garden-scene.webp está en el repositorio.';
+  });
+
+  resize();
+  renderParticles(0, 0, 0);
+})();
